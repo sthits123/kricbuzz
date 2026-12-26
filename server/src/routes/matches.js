@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { logger } from '../logger/logger.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
+import { PredictionSchema } from '../dtos/prediction.js';
 import { getMatchBalls, listMatches } from '../repositories/matches.js';
+import {
+  createPrediction,
+  getMatchLeaderboard,
+  PredictionError,
+} from '../repositories/predictions.js';
 import { startMatchSimulation } from '../simulator/service.js';
 
 const router = Router();
@@ -43,6 +49,43 @@ router.get('/:id/balls', async (req, res) => {
   } catch (error) {
     logger.error({ err: error, matchId: req.params.id }, 'Unable to load match deliveries');
     return res.status(500).json({ message: 'Unable to load match deliveries' });
+  }
+});
+
+router.post('/:id/predictions', authenticate, authorize('fan'), async (req, res) => {
+  if (!validMatchId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid match id' });
+  }
+  const parsed = PredictionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ message: 'Invalid prediction' });
+  }
+
+  try {
+    const prediction = await createPrediction(req.user.id, req.params.id, parsed.data);
+    return res.status(201).json({ prediction });
+  } catch (error) {
+    if (error instanceof PredictionError) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    logger.error({ err: error, matchId: req.params.id }, 'Unable to submit prediction');
+    return res.status(500).json({ message: 'Unable to submit prediction' });
+  }
+});
+
+router.get('/:id/leaderboard', async (req, res) => {
+  if (!validMatchId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid match id' });
+  }
+  try {
+    const leaderboard = await getMatchLeaderboard(req.params.id);
+    if (leaderboard === null) {
+      return res.status(404).json({ message: 'Match not found' });
+    }
+    return res.json({ leaderboard });
+  } catch (error) {
+    logger.error({ err: error, matchId: req.params.id }, 'Unable to load leaderboard');
+    return res.status(500).json({ message: 'Unable to load leaderboard' });
   }
 });
 

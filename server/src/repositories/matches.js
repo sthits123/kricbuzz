@@ -1,7 +1,22 @@
 import { pool } from '../database/connect.js';
 
+const predictionBuckets = ['0-5', '6-10', '11+'];
+
 function formatOvers(legalBalls) {
   return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+}
+
+function bucketForRuns(runs) {
+  if (runs <= 5) return '0-5';
+  if (runs <= 10) return '6-10';
+  return '11+';
+}
+
+export function predictionPoints(predictedBucket, actualRuns) {
+  const predictedIndex = predictionBuckets.indexOf(predictedBucket);
+  const actualIndex = predictionBuckets.indexOf(bucketForRuns(actualRuns));
+  const distance = Math.abs(predictedIndex - actualIndex);
+  return distance === 0 ? 10 : distance === 1 ? 3 : 0;
 }
 
 export function toMatchBall(delivery) {
@@ -17,6 +32,44 @@ export function toMatchBall(delivery) {
     wickets: delivery.wickets,
     isLegal: delivery.isLegal,
   };
+}
+
+async function scoreCompletedOver(client, matchId, inningsNumber, overNumber, inningsCompleted) {
+  const totals = await client.query(
+    `SELECT COUNT(*) FILTER (WHERE is_legal)::INTEGER AS legal_balls,
+            COALESCE(SUM(total_runs), 0)::INTEGER AS total_runs
+       FROM balls
+      WHERE match_id = $1 AND innings_number = $2 AND over_number = $3`,
+    [matchId, inningsNumber, overNumber],
+  );
+  const { legal_balls: legalBalls, total_runs: totalRuns } = totals.rows[0];
+  if (!inningsCompleted && Number(legalBalls) < 6) {
+    return;
+  }
+
+  const scoringValues = predictionBuckets.flatMap((bucket) => [
+    bucket,
+    predictionPoints(bucket, Number(totalRuns)),
+  ]);
+  await client.query(
+    `UPDATE predictions
+        SET actual_runs = $1,
+            points = CASE bucket
+              WHEN $2 THEN $3
+              WHEN $4 THEN $5
+              WHEN $6 THEN $7
+              ELSE 0
+            END
+      WHERE match_id = $8 AND innings_number = $9 AND over_number = $10
+        AND points IS NULL`,
+    [
+      Number(totalRuns),
+      ...scoringValues,
+      matchId,
+      inningsNumber,
+      overNumber,
+    ],
+  );
 }
 
 export async function listMatches(db = pool) {
@@ -154,6 +207,15 @@ export async function persistDelivery(client, matchId, inningsId, delivery, stat
     );
     if (scoreboard.rowCount !== 1) {
       throw new Error(`Innings ${inningsId} does not exist while persisting a delivery`);
+    }
+    if (state.completed || (delivery.isLegal && state.legalBalls % 6 === 0)) {
+      await scoreCompletedOver(
+        client,
+        matchId,
+        delivery.innings,
+        delivery.overNumber,
+        state.completed,
+      );
     }
     await client.query('COMMIT');
     return { seq: sequence.rows[0].seq };

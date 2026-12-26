@@ -26,10 +26,10 @@ New accounts always receive the `fan` role. Pass the token as
 
 ## Match simulator and live scoreboard
 
-`pnpm migrate-up` creates the `matches`, `match_innings`, and
-`balls` SQL tables. Each delivery receives a strictly increasing sequence
-number per match. To create a match for simulation, insert the two team names
-and configured over limit:
+`pnpm migrate-up` creates the `matches`, `match_innings`, `balls`, and
+`predictions` SQL tables. Each delivery receives a strictly increasing
+sequence number per match. To create a match for simulation, insert the two
+team names and configured over limit:
 
 ```sql
 INSERT INTO matches (team_a_name, team_b_name, overs)
@@ -52,6 +52,12 @@ are committed together. The simulator creates two innings and marks the match
 - `GET /api/matches` lists matches and their current innings scoreboard.
 - `GET /api/matches/:id/balls?since=<seq>` returns `{ "balls": [] }` in
   ascending sequence order, after the optional sequence (defaults to `0`).
+- `POST /api/matches/:id/predictions` accepts a fan's `{ "innings", "over",
+  "bucket" }` prediction (`0-5`, `6-10`, or `11+`) before that over begins.
+  Correct predictions score 10 points, adjacent buckets score 3, and other
+  predictions score 0.
+- `GET /api/matches/:id/leaderboard` returns users ranked by prediction points
+  for that match.
 - `ws://localhost:3002/ws?matchId=<id>&since=<seq>` replays stored deliveries
   after `since` and then streams new committed deliveries as
   `{ "type": "ball", "seq": 1, "ball": { ... } }` messages. The sequence is
