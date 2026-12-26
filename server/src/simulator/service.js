@@ -1,6 +1,7 @@
 import { pool } from '../database/connect.js';
 import { logger } from '../logger/logger.js';
-import { persistDelivery } from '../repositories/matches.js';
+import { persistDelivery, toMatchBall } from '../repositories/matches.js';
+import { emitCommittedDelivery } from '../events/delivery-bus.js';
 import { simulateInnings } from './engine.js';
 
 const activeMatches = new Set();
@@ -35,7 +36,8 @@ async function runMatch(match) {
         overs: match.overs,
         teams: { batting, bowling },
         onDelivery: async (delivery, state) => {
-          await persistDelivery(client, match.id, inningsId, delivery, state);
+          const persisted = await persistDelivery(client, match.id, inningsId, delivery, state);
+          emitCommittedDelivery(match.id, persisted.seq, toMatchBall(delivery));
           await delay(deliveryDelayMs);
         },
       });

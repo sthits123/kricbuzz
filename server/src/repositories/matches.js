@@ -4,6 +4,21 @@ function formatOvers(legalBalls) {
   return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
 }
 
+export function toMatchBall(delivery) {
+  return {
+    innings: delivery.innings,
+    over: delivery.overNumber ?? delivery.over,
+    ball: delivery.ballNumber ?? delivery.ball,
+    batter: delivery.batter,
+    bowler: delivery.bowler,
+    batterRuns: delivery.batterRuns,
+    extras: delivery.extras,
+    totalRuns: delivery.totalRuns,
+    wickets: delivery.wickets,
+    isLegal: delivery.isLegal,
+  };
+}
+
 export async function listMatches(db = pool) {
   const result = await db.query(`
     SELECT m.id, m.team_a_name, m.team_b_name, m.overs, m.status,
@@ -72,16 +87,18 @@ export async function getMatchBalls(matchId, since, db = pool) {
 
   return result.rows.map((row) => ({
     seq: Number(row.seq),
-    innings: Number(row.innings_number),
-    over: Number(row.over_number),
-    ball: Number(row.ball_number),
-    batter: row.batter,
-    bowler: row.bowler,
-    batterRuns: Number(row.batter_runs),
-    extras: row.extras,
-    totalRuns: Number(row.total_runs),
-    wickets: Number(row.wickets),
-    isLegal: row.is_legal,
+    ...toMatchBall({
+      innings: Number(row.innings_number),
+      over: Number(row.over_number),
+      ball: Number(row.ball_number),
+      batter: row.batter,
+      bowler: row.bowler,
+      batterRuns: Number(row.batter_runs),
+      extras: row.extras,
+      totalRuns: Number(row.total_runs),
+      wickets: Number(row.wickets),
+      isLegal: row.is_legal,
+    }),
   }));
 }
 
@@ -139,6 +156,7 @@ export async function persistDelivery(client, matchId, inningsId, delivery, stat
       throw new Error(`Innings ${inningsId} does not exist while persisting a delivery`);
     }
     await client.query('COMMIT');
+    return { seq: sequence.rows[0].seq };
   } catch (error) {
     try {
       await client.query('ROLLBACK');

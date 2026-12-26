@@ -1,9 +1,11 @@
 import express from 'express';
+import { createServer } from 'node:http';
 import { config } from './config/config.js';
 import { logger } from './logger/logger.js';
 import adminRouter from './routes/admin.js';
 import authRouter from './routes/auth.js';
 import matchesRouter from './routes/matches.js';
+import { attachWebSocketServer } from './websocket/server.js';
 
 const app = express();
 
@@ -29,6 +31,8 @@ app.use((error, req, res, next) => {
 });
 
 const PORT = config.port;
-app.listen(PORT, () => {
+const server = createServer(app);
+attachWebSocketServer(server);
+server.listen(PORT, () => {
   logger.info(`Server is running on port ${PORT}`);
 });

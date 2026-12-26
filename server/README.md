@@ -52,6 +52,29 @@ are committed together. The simulator creates two innings and marks the match
 - `GET /api/matches` lists matches and their current innings scoreboard.
 - `GET /api/matches/:id/balls?since=<seq>` returns `{ "balls": [] }` in
   ascending sequence order, after the optional sequence (defaults to `0`).
+- `ws://localhost:3002/ws?matchId=<id>&since=<seq>` replays stored deliveries
+  after `since` and then streams new committed deliveries as
+  `{ "type": "ball", "seq": 1, "ball": { ... } }` messages. The sequence is
+  per match; reconnect using the greatest `seq` received.
+
+Browser verification: open two tabs and run this in each console, replacing
+the match id as needed. Start a simulation in another request; both tabs should
+show each new ball. Reload one tab with its saved `since` value to check replay.
+
+```js
+const matchId = 1;
+const since = Number(localStorage.getItem(`match-${matchId}-seq`) ?? 0);
+const socket = new WebSocket(
+  `ws://localhost:3002/ws?matchId=${matchId}&since=${since}`,
+);
+socket.onmessage = ({ data }) => {
+  const message = JSON.parse(data);
+  if (message.type === 'ball') {
+    localStorage.setItem(`match-${matchId}-seq`, message.seq);
+    console.log(message);
+  }
+};
+```
 
 Validation failures return HTTP 400, duplicate signup emails return HTTP 409,
 invalid login credentials and missing or invalid tokens return HTTP 401, and
