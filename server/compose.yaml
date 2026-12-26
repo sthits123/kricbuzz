@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: crickey-live-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crickey
+      POSTGRES_PASSWORD: crickey_local_dev
+      POSTGRES_DB: crickey_live
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

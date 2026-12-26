@@ -1,0 +1,18 @@
+import 'dotenv/config';
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error('DATABASE_URL must be set in the environment or .env file');
+}
+
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret || jwtSecret.length < 32) {
+  throw new Error('JWT_SECRET must be set and contain at least 32 characters');
+}
+
+export const config = {
+  port: process.env.PORT || 3002,
+  databaseUrl,
+  jwtSecret,
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
+};

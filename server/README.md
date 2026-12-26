@@ -1,0 +1,76 @@
+# Krikbuzz Live backend
+
+## Configuration
+
+Copy `.env.example` to `.env`, set `DATABASE_URL`, and set `JWT_SECRET` to a
+private random value of at least 32 characters. `PORT` defaults to `3002` and
+`JWT_EXPIRES_IN` defaults to `1h`. Database access uses PostgreSQL through `pg`.
+
+Run the SQL migrations with `pnpm migrate-up`, then start the server with
+`pnpm dev`. `pnpm migrate-down` reverts the latest migration.
+
+## Authentication
+
+- `POST /api/auth/signup` accepts `{ "email", "password", "name" }`.
+- `POST /api/auth/login` accepts `{ "email", "password" }`.
+
+Both return `{ "token", "user": { "id", "name", "email", "role" } }`.
+New accounts always receive the `fan` role. Pass the token as
+`Authorization: Bearer <token>` to authenticated endpoints.
+
+- `GET /api/auth/me` returns the authenticated user.
+- `GET /api/admin` requires the `admin` role.
+- `POST /api/matches/:id/simulate` starts an asynchronous simulation and
+  requires the `admin` role. It returns HTTP 202 with the match id. The match
+  must exist with `status = 'scheduled'`.
+
+## Match simulator and live scoreboard
+
+`pnpm migrate-up` creates the `matches`, `match_innings`, and
+`balls` SQL tables. Each delivery receives a strictly increasing sequence
+number per match. To create a match for simulation, insert the two team names
+and configured over limit:
+
+```sql
+INSERT INTO matches (team_a_name, team_b_name, overs)
+VALUES ('Falcons', 'Tigers', 20)
+RETURNING id;
+```
+
+Then start the simulation with an admin token:
+
+```sh
+curl -i -X POST http://localhost:3002/api/matches/1/simulate \
+  -H 'Authorization: Bearer <admin-token>'
+```
+
+Delivery events are stored in `balls`; running totals and current
+run rate are stored in `match_innings`. Each delivery and its scoreboard update
+are committed together. The simulator creates two innings and marks the match
+`completed` after both innings finish. A match can only be started once.
+
+- `GET /api/matches` lists matches and their current innings scoreboard.
+- `GET /api/matches/:id/balls?since=<seq>` returns `{ "balls": [] }` in
+  ascending sequence order, after the optional sequence (defaults to `0`).
+
+Validation failures return HTTP 400, duplicate signup emails return HTTP 409,
+invalid login credentials and missing or invalid tokens return HTTP 401, and
+authenticated users without the required role receive HTTP 403. Error bodies
+use `{ "message": "..." }`.
+
+## Verification
+
+Run the included tests with `pnpm test`. Example requests:
+
+```sh
+curl -i http://localhost:3002/api/auth/signup \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"fan@example.com","password":"correct-horse-battery","name":"Fan User"}'
+
+curl -i http://localhost:3002/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"fan@example.com","password":"correct-horse-battery"}'
+
+curl -i http://localhost:3002/api/admin \
+  -H 'Authorization: Bearer <token>'
+```
