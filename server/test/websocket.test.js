@@ -84,3 +84,73 @@ test('a disconnected client is removed from its match subscription', async () =>
   assert.equal(hub.clients.has('12'), false);
   hub.close();
 });
+
+test('chat messages are broadcast only to clients subscribed to that match', async () => {
+  const events = new EventEmitter();
+  const hub = new MatchDeliveryHub(events);
+  const first = fakeSocket();
+  const second = fakeSocket();
+  const otherMatch = fakeSocket();
+  await Promise.all([
+    attachMatchClient(first, '12', '0', { hub, readBalls: async () => [] }),
+    attachMatchClient(second, '12', '0', { hub, readBalls: async () => [] }),
+    attachMatchClient(otherMatch, '13', '0', { hub, readBalls: async () => [] }),
+  ]);
+  const message = {
+    id: '9',
+    user: 'Fan',
+    text: 'What a brilliant six!',
+    createdAt: '2026-12-26T19:00:00.000Z',
+  };
+
+  hub.publishChat('12', message);
+
+  assert.deepEqual(first.messages, [{ type: 'chat', message }]);
+  assert.deepEqual(second.messages, [{ type: 'chat', message }]);
+  assert.deepEqual(otherMatch.messages, []);
+  hub.close();
+});
+
+test('chat messages arriving during replay are delivered after replay', async () => {
+  const hub = new MatchDeliveryHub(new EventEmitter());
+  const socket = fakeSocket();
+  let finishReplay;
+  const replay = attachMatchClient(socket, '12', '0', {
+    hub,
+    readBalls: () => new Promise((resolve) => { finishReplay = resolve; }),
+  });
+  const message = {
+    id: '10',
+    user: 'Fan',
+    text: 'Nice over',
+    createdAt: '2026-12-26T19:00:01.000Z',
+  };
+
+  hub.publishChat('12', message);
+  finishReplay([{ seq: 1, ...ball(1, 1) }]);
+  await replay;
+
+  assert.deepEqual(socket.messages, [
+    { type: 'ball', seq: 1, ball: ball(1, 1) },
+    { type: 'chat', message },
+  ]);
+  hub.close();
+});
+
+test('generated commentary is sent to clients subscribed to its match', async () => {
+  const hub = new MatchDeliveryHub(new EventEmitter());
+  const socket = fakeSocket();
+  await attachMatchClient(socket, '12', '0', {
+    hub,
+    readBalls: async () => [],
+  });
+
+  hub.publishCommentary('12', '7', 'Batter A finds the gap for four.');
+
+  assert.deepEqual(socket.messages, [{
+    type: 'commentary',
+    seq: 7,
+    commentary: 'Batter A finds the gap for four.',
+  }]);
+  hub.close();
+});

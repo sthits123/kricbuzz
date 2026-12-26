@@ -17,7 +17,10 @@ export class MatchDeliveryHub {
     this.clients = new Map();
     this.events = events;
     this.onCommitted = ({ matchId, seq, ball }) => this.publish(matchId, seq, ball);
+    this.onCommentary = ({ matchId, seq, commentary }) =>
+      this.publishCommentary(matchId, seq, commentary);
     this.events.on('committed', this.onCommitted);
+    this.events.on('commentary', this.onCommentary);
   }
 
   subscribe(ws, matchId, since = '0') {
@@ -27,6 +30,7 @@ export class MatchDeliveryHub {
       lastSeq: BigInt(since),
       replaying: true,
       buffer: new Map(),
+      deferredMessages: [],
       closed: false,
     };
     const clients = this.clients.get(subscription.matchId) ?? new Set();
@@ -39,6 +43,7 @@ export class MatchDeliveryHub {
     if (!subscription || subscription.closed) return;
     subscription.closed = true;
     subscription.buffer.clear();
+    subscription.deferredMessages.length = 0;
     const clients = this.clients.get(subscription.matchId);
     clients?.delete(subscription);
     if (clients?.size === 0) this.clients.delete(subscription.matchId);
@@ -59,6 +64,36 @@ export class MatchDeliveryHub {
     }
   }
 
+  publishChat(matchId, message) {
+    const envelope = { type: 'chat', message };
+    const clients = this.clients.get(String(matchId));
+    if (!clients) return;
+
+    for (const subscription of clients) {
+      if (subscription.closed) continue;
+      if (subscription.replaying) {
+        subscription.deferredMessages.push(envelope);
+      } else {
+        this.sendLive(subscription, envelope);
+      }
+    }
+  }
+
+  publishCommentary(matchId, seq, commentary) {
+    const message = { type: 'commentary', seq: Number(seq), commentary };
+    const clients = this.clients.get(String(matchId));
+    if (!clients) return;
+
+    for (const subscription of clients) {
+      if (subscription.closed) continue;
+      if (subscription.replaying) {
+        subscription.deferredMessages.push(message);
+      } else {
+        this.sendLive(subscription, message);
+      }
+    }
+  }
+
   finishReplay(subscription, history) {
     if (subscription.closed) return;
     const messages = new Map();
@@ -75,6 +110,16 @@ export class MatchDeliveryHub {
     for (const message of ordered) this.send(subscription, message);
     subscription.buffer.clear();
     subscription.replaying = false;
+    const replayedCommentary = new Set(
+      history.filter((ball) => ball.commentary).map((ball) => String(ball.seq)),
+    );
+    for (const message of subscription.deferredMessages) {
+      if (message.type === 'commentary' && replayedCommentary.has(String(message.seq))) {
+        continue;
+      }
+      this.sendLive(subscription, message);
+    }
+    subscription.deferredMessages.length = 0;
   }
 
   send(subscription, message) {
@@ -92,8 +137,22 @@ export class MatchDeliveryHub {
     }
   }
 
+  sendLive(subscription, message) {
+    if (subscription.closed) return;
+    if (subscription.ws.readyState !== 1) {
+      this.unsubscribe(subscription);
+      return;
+    }
+    try {
+      subscription.ws.send(JSON.stringify(message));
+    } catch {
+      this.unsubscribe(subscription);
+    }
+  }
+
   close() {
     this.events.off('committed', this.onCommitted);
+    this.events.off('commentary', this.onCommentary);
     for (const clients of this.clients.values()) {
       for (const subscription of clients) this.unsubscribe(subscription);
     }

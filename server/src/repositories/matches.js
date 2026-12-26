@@ -31,6 +31,7 @@ export function toMatchBall(delivery) {
     totalRuns: delivery.totalRuns,
     wickets: delivery.wickets,
     isLegal: delivery.isLegal,
+    commentary: delivery.commentary ?? null,
   };
 }
 
@@ -131,7 +132,7 @@ export async function getMatchBalls(matchId, since, db = pool) {
 
   const result = await db.query(
     `SELECT seq, innings_number, over_number, ball_number, batter, bowler,
-            batter_runs, extras, total_runs, wickets, is_legal
+            batter_runs, extras, total_runs, wickets, is_legal, commentary
        FROM balls
       WHERE match_id = $1 AND seq > $2
       ORDER BY seq ASC`,
@@ -151,8 +152,18 @@ export async function getMatchBalls(matchId, since, db = pool) {
       totalRuns: Number(row.total_runs),
       wickets: Number(row.wickets),
       isLegal: row.is_legal,
+      commentary: row.commentary,
     }),
   }));
+}
+
+export async function updateBallCommentary(matchId, seq, commentary, db = pool) {
+  const result = await db.query(
+    `UPDATE balls SET commentary = $1
+      WHERE match_id = $2 AND seq = $3`,
+    [commentary, matchId, seq],
+  );
+  return result.rowCount === 1;
 }
 
 export async function persistDelivery(client, matchId, inningsId, delivery, state) {

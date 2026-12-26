@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getMatchBalls, listMatches, persistDelivery } from '../src/repositories/matches.js';
+import {
+  getMatchBalls,
+  listMatches,
+  persistDelivery,
+  updateBallCommentary,
+} from '../src/repositories/matches.js';
 
 test('delivery sequence and scoreboard update commit in one transaction', async () => {
   const calls = [];
@@ -177,4 +182,19 @@ test('completed innings have no balls remaining even if overs remain', async () 
   });
 
   assert.equal(match.scoreboard.ballsRemaining, 0);
+});
+
+test('commentary is saved on its corresponding match delivery', async () => {
+  let query;
+  const updated = await updateBallCommentary('12', '17', 'Batter A scores four.', {
+    async query(sql, values) {
+      query = { sql, values };
+      return { rowCount: 1 };
+    },
+  });
+
+  assert.equal(updated, true);
+  assert.match(query.sql, /UPDATE balls SET commentary/);
+  assert.match(query.sql, /match_id = \$2 AND seq = \$3/);
+  assert.deepEqual(query.values, ['Batter A scores four.', '12', '17']);
 });

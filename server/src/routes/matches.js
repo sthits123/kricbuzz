@@ -1,9 +1,13 @@
 import { Router } from 'express';
 import { logger } from '../logger/logger.js';
+import { AskMatchSchema } from '../dtos/ask-match.js';
+import { ChatMessageSchema } from '../dtos/chat.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import { PredictionSchema } from '../dtos/prediction.js';
 import { getMatchBalls, listMatches } from '../repositories/matches.js';
+import { askMatch, AskMatchError } from '../services/ask-match.js';
+import { ChatError, sendChatMessage } from '../services/chat.js';
 import {
   createPrediction,
   getMatchLeaderboard,
@@ -86,6 +90,57 @@ router.get('/:id/leaderboard', async (req, res) => {
   } catch (error) {
     logger.error({ err: error, matchId: req.params.id }, 'Unable to load leaderboard');
     return res.status(500).json({ message: 'Unable to load leaderboard' });
+  }
+});
+
+router.post('/:id/chat', authenticate, authorize('fan'), async (req, res) => {
+  if (!validMatchId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid match id' });
+  }
+  const parsed = ChatMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ message: 'Invalid chat message' });
+  }
+
+  try {
+    const message = await sendChatMessage({
+      matchId: req.params.id,
+      userId: req.user.id,
+      text: parsed.data.text,
+    });
+    return res.status(201).json({ message });
+  } catch (error) {
+    if (error instanceof ChatError) {
+      if (error.status === 503) {
+        logger.error({ err: error, matchId: req.params.id }, 'Chat moderation unavailable');
+      }
+      return res.status(error.status).json({ message: error.message });
+    }
+    logger.error({ err: error, matchId: req.params.id }, 'Unable to send chat message');
+    return res.status(500).json({ message: 'Unable to send chat message' });
+  }
+});
+
+router.post('/:id/ask', authenticate, async (req, res) => {
+  if (!validMatchId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid match id' });
+  }
+  const parsed = AskMatchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ message: 'Invalid question' });
+  }
+
+  try {
+    return res.json(await askMatch(req.params.id, parsed.data.question));
+  } catch (error) {
+    if (error instanceof AskMatchError) {
+      if (error.status === 503) {
+        logger.error({ err: error, matchId: req.params.id }, 'Ask the Match unavailable');
+      }
+      return res.status(error.status).json({ message: error.message });
+    }
+    logger.error({ err: error, matchId: req.params.id }, 'Unable to answer match question');
+    return res.status(500).json({ message: 'Unable to answer question' });
   }
 });
 

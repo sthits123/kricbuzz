@@ -1,0 +1,128 @@
+import { pool } from '../database/connect.js';
+
+function formatOvers(legalBalls) {
+  return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+}
+
+function deliveryFact(row) {
+  const extras = row.extras?.runs
+    ? `${row.extras.runs} ${row.extras.type} extra runs`
+    : 'no extras';
+  const wicket = Number(row.wickets) > 0 ? 'a wicket' : 'no wicket';
+  return `Innings ${row.innings_number}, over ${row.over_number} ball ${row.ball_number}: ${row.batter} scored ${row.batter_runs} batter runs against ${row.bowler}, with ${extras}, for ${row.total_runs} total runs and ${wicket}.`;
+}
+
+export async function getMatchFacts(matchId, db = pool) {
+  const client = await db.connect();
+  let transactionStarted = false;
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    transactionStarted = true;
+
+    const match = await client.query(
+      'SELECT team_a_name, team_b_name, overs, status FROM matches WHERE id = $1',
+      [matchId],
+    );
+    if (match.rowCount === 0) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return null;
+    }
+
+    const [innings, overs, players, deliveries] = await Promise.all([
+      client.query(
+        `SELECT innings_number, batting_team_name, bowling_team_name,
+                total_runs, wickets, legal_balls, current_run_rate, completed
+           FROM match_innings
+          WHERE match_id = $1
+          ORDER BY innings_number`,
+        [matchId],
+      ),
+      client.query(
+        `SELECT innings_number, over_number,
+                COALESCE(SUM(total_runs), 0)::INTEGER AS total_runs,
+                COUNT(*) FILTER (WHERE is_legal)::INTEGER AS legal_balls,
+                COALESCE(SUM(wickets), 0)::INTEGER AS wickets
+           FROM balls
+          WHERE match_id = $1
+          GROUP BY innings_number, over_number
+          ORDER BY innings_number, over_number`,
+        [matchId],
+      ),
+      client.query(
+        `SELECT player
+           FROM (
+             SELECT batter AS player FROM balls WHERE match_id = $1
+             UNION
+             SELECT bowler AS player FROM balls WHERE match_id = $1
+           ) recorded_players
+          ORDER BY player`,
+        [matchId],
+      ),
+      client.query(
+        `SELECT seq, innings_number, over_number, ball_number, batter, bowler,
+                batter_runs, extras, total_runs, wickets
+           FROM (
+             SELECT seq, innings_number, over_number, ball_number, batter, bowler,
+                    batter_runs, extras, total_runs, wickets
+               FROM balls
+              WHERE match_id = $1
+              ORDER BY seq DESC
+              LIMIT 30
+           ) recent_deliveries
+          ORDER BY seq`,
+        [matchId],
+      ),
+    ]);
+
+    const lastInnings = innings.rows.at(-1)?.innings_number;
+    const facts = [{
+      id: 'match',
+      text: `Match: ${match.rows[0].team_a_name} vs ${match.rows[0].team_b_name}, ${match.rows[0].overs} overs per innings, status ${match.rows[0].status}.`,
+    }];
+
+    for (const row of innings.rows) {
+      const current = row.innings_number === lastInnings ? 'Current innings' : `Innings ${row.innings_number}`;
+      facts.push({
+        id: `innings-${row.innings_number}`,
+        text: `${current} (${row.innings_number}): ${row.batting_team_name} have scored ${row.total_runs} runs for ${row.wickets} wickets in ${formatOvers(Number(row.legal_balls))} overs; run rate ${row.current_run_rate}.`,
+      });
+    }
+
+    for (const row of overs.rows) {
+      facts.push({
+        id: `over-${row.innings_number}-${row.over_number}`,
+        text: `Innings ${row.innings_number}, over ${row.over_number}: ${row.total_runs} total runs from ${row.legal_balls} legal deliveries, with ${row.wickets} wickets.`,
+      });
+    }
+
+    if (players.rows.length > 0) {
+      facts.push({
+        id: 'players',
+        text: `Players recorded in deliveries: ${players.rows.map((row) => row.player).join(', ')}.`,
+      });
+    }
+
+    for (const row of deliveries.rows) {
+      facts.push({ id: `ball-${row.seq}`, text: deliveryFact(row) });
+    }
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+    return facts;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          'Could not load match facts or roll back its transaction',
+        );
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}

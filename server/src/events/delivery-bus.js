@@ -6,3 +6,11 @@ deliveryEvents.setMaxListeners(0);
 export function emitCommittedDelivery(matchId, seq, ball) {
   deliveryEvents.emit('committed', { matchId: String(matchId), seq: String(seq), ball });
 }
+
+export function emitDeliveryCommentary(matchId, seq, commentary) {
+  deliveryEvents.emit('commentary', {
+    matchId: String(matchId),
+    seq: String(seq),
+    commentary,
+  });
+}
