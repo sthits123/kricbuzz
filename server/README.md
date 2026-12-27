@@ -23,7 +23,7 @@ pnpm dev
 
 The required environment variable names and local examples are in [`server/.env.example`](.env.example).
 
-The API listens on port `3002` by default. Set `DATABASE_URL` and a private `JWT_SECRET` of at least 32 characters in `.env`. `JWT_EXPIRES_IN` defaults to `1h`; `REDIS_URL` defaults to `redis://localhost:6379`. Set `GEMINI_API_KEY` to enable the AI features. `GEMINI_MODEL` defaults to `gemini-2.5-flash`.
+The API listens on port `3002` by default. Set `DATABASE_URL` and a private `JWT_SECRET` of at least 32 characters in `.env`. `JWT_EXPIRES_IN` defaults to `1h`; `REDIS_URL` defaults to `redis://localhost:6379`. Set `GEMINI_API_KEY` to enable the AI features. `GEMINI_MODEL` defaults to `gemini-3.8-flash`; after bounded retries for transient provider errors, the service tries `GEMINI_FALLBACK_MODEL` (`gemini-3.5-flash-lite` by default).
 
 `pnpm migrate-down` reverts the latest migration. The local Compose defaults are for development only; use managed credentials and services outside local development.
 
