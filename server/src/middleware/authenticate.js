@@ -15,12 +15,19 @@ export function authenticate(req, res, next) {
       !payload ||
       typeof payload !== 'object' ||
       typeof payload.id !== 'string' ||
+      typeof payload.name !== 'string' ||
+      typeof payload.email !== 'string' ||
       !userRoles.has(payload.role)
     ) {
       return res.status(401).json({ message: 'Invalid or expired token' });
     }
 
-    req.user = { id: payload.id, role: payload.role };
+    req.user = {
+      id: payload.id,
+      name: payload.name,
+      email: payload.email,
+      role: payload.role,
+    };
     return next();
   } catch {
     return res.status(401).json({ message: 'Invalid or expired token' });

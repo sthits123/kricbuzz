@@ -23,7 +23,7 @@ export async function sendChatMessage(
   if (!(await exists(matchId))) {
     throw new ChatError(404, 'Match not found');
   }
-  if (!rateLimiter.allow(userId)) {
+  if (!(await rateLimiter.allow(userId))) {
     throw new ChatError(429, 'Chat rate limit exceeded');
   }
 

@@ -111,6 +111,29 @@ test('match facts come from a consistent PostgreSQL snapshot', async () => {
           }],
         };
       }
+      if (sql.includes('recorded_players')) {
+        return { rows: [{ player: 'Batter A' }, { player: 'Bowler B' }] };
+      }
+      if (sql.includes('WITH batter_totals')) {
+        return {
+          rows: [
+            {
+              player_role: 'batter',
+              innings_number: 1,
+              player: 'Batter A',
+              runs: 8,
+            },
+            {
+              player_role: 'bowler',
+              innings_number: 1,
+              player: 'Bowler B',
+              runs_conceded: 11,
+              wickets: 1,
+              legal_balls: 6,
+            },
+          ],
+        };
+      }
       if (sql.includes('GROUP BY innings_number')) {
         return {
           rows: [{
@@ -122,10 +145,7 @@ test('match facts come from a consistent PostgreSQL snapshot', async () => {
           }],
         };
       }
-      if (sql.includes('recorded_players')) {
-        return { rows: [{ player: 'Batter A' }, { player: 'Bowler B' }] };
-      }
-      if (sql.includes('recent_deliveries')) {
+      if (sql.includes('SELECT seq, innings_number')) {
         return {
           rows: [{
             seq: '6',
@@ -153,7 +173,16 @@ test('match facts come from a consistent PostgreSQL snapshot', async () => {
   assert.match(calls[0], /REPEATABLE READ READ ONLY/);
   assert.ok(result.some((fact) => fact.text.includes('12 runs for 1 wickets')));
   assert.ok(result.some((fact) => fact.text.includes('12 total runs from 6 legal deliveries')));
+  assert.ok(result.some((fact) =>
+    fact.text === 'Top scorer in innings 1: Batter A scored 8 batter runs.'));
+  assert.ok(result.some((fact) =>
+    fact.text === 'Innings 1: Bowler B took 1 wicket and conceded 11 runs in 1.0 overs.'));
+  assert.ok(result.some((fact) =>
+    fact.text === 'Top scorer across the match so far: Batter A scored 8 batter runs.'));
   assert.ok(result.some((fact) => fact.text.includes('1 bye extra runs')));
+  const deliveryQuery = calls.find((sql) => sql.includes('SELECT seq, innings_number'));
+  assert.match(deliveryQuery, /ORDER BY seq/);
+  assert.doesNotMatch(deliveryQuery, /LIMIT 30/);
   assert.equal(calls.at(-1), 'COMMIT');
   assert.equal(released, true);
 });

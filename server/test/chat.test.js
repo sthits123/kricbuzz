@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ChatMessageSchema } from '../src/dtos/chat.js';
-import { createChatRateLimiter } from '../src/middleware/chat-rate-limit.js';
+import { allowChatMessage } from '../src/middleware/chat-rate-limit.js';
 import {
   moderateChatText,
   ModerationUnavailableError,
@@ -15,18 +15,32 @@ test('chat messages must contain 1 to 500 non-whitespace characters', () => {
   assert.equal(ChatMessageSchema.safeParse({ text: 'x'.repeat(501) }).success, false);
 });
 
-test('chat rate limiter allows five messages per user in ten seconds', () => {
-  let time = 0;
-  const limiter = createChatRateLimiter({ now: () => time });
+test('database-backed chat rate limiting caps each user across backend instances', async () => {
+  const calls = [];
+  let count = 0;
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('SELECT COUNT(*)')) {
+        return { rows: [{ count }] };
+      }
+      if (sql.includes('INSERT INTO chat_rate_limit_events')) {
+        count += 1;
+      }
+      return { rowCount: 1, rows: [] };
+    },
+    release() {},
+  };
+  const db = { connect: async () => client };
 
-  for (let count = 0; count < 5; count += 1) {
-    assert.equal(limiter.allow('fan-1'), true);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    assert.equal(await allowChatMessage('4', db), true);
   }
-  assert.equal(limiter.allow('fan-1'), false);
-  assert.equal(limiter.allow('fan-2'), true);
-
-  time = 10_000;
-  assert.equal(limiter.allow('fan-1'), true);
+  assert.equal(await allowChatMessage('4', db), false);
+  assert.equal(count, 5);
+  assert.equal(calls.filter(({ sql }) => sql.includes('pg_advisory_xact_lock')).length, 6);
+  assert.ok(calls.some(({ sql }) => sql.includes("INTERVAL '10 seconds'")));
+  assert.equal(calls.at(-1).sql, 'COMMIT');
 });
 
 test('rate-limited chat requests return 429 before moderation or persistence', async () => {

@@ -28,7 +28,12 @@ function response() {
 
 test('authenticate attaches verified identity from a bearer token', () => {
   const req = {
-    get: () => `Bearer ${createAuthToken({ id: '42', role: 'fan' })}`,
+    get: () => `Bearer ${createAuthToken({
+      id: '42',
+      name: 'Fan User',
+      email: 'fan@example.com',
+      role: 'fan',
+    })}`,
   };
   const res = response();
   let calledNext = false;
@@ -38,7 +43,12 @@ test('authenticate attaches verified identity from a bearer token', () => {
   });
 
   assert.equal(calledNext, true);
-  assert.deepEqual(req.user, { id: '42', role: 'fan' });
+  assert.deepEqual(req.user, {
+    id: '42',
+    name: 'Fan User',
+    email: 'fan@example.com',
+    role: 'fan',
+  });
 });
 
 test('authenticate rejects missing and invalid bearer tokens', () => {

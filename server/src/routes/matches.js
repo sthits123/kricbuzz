@@ -183,6 +183,9 @@ router.post('/:id/ask', authenticate, async (req, res) => {
 });
 
 router.post('/:id/simulate', authenticate, authorize('admin'), async (req, res) => {
+  if (!validMatchId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid match id' });
+  }
   try {
     const result = await startMatchSimulation(req.params.id);
     if (!result.started) {
@@ -193,7 +196,8 @@ router.post('/:id/simulate', authenticate, authorize('admin'), async (req, res) 
       matchId: result.matchId,
       status: 'simulating',
     });
-  } catch {
+  } catch (error) {
+    logger.error({ err: error, matchId: req.params.id }, 'Unable to start match simulation');
     return res.status(500).json({ message: 'Unable to start match simulation' });
   }
 });

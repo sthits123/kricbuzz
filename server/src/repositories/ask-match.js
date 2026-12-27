@@ -29,7 +29,7 @@ export async function getMatchFacts(matchId, db = pool) {
       return null;
     }
 
-    const [innings, overs, players, deliveries] = await Promise.all([
+    const [innings, overs, players, playerStats, deliveries] = await Promise.all([
       client.query(
         `SELECT innings_number, batting_team_name, bowling_team_name,
                 total_runs, wickets, legal_balls, current_run_rate, completed
@@ -60,16 +60,45 @@ export async function getMatchFacts(matchId, db = pool) {
         [matchId],
       ),
       client.query(
+        `WITH batter_totals AS (
+           SELECT innings_number, batter AS player,
+                  SUM(batter_runs)::INTEGER AS runs
+             FROM balls
+            WHERE match_id = $1
+            GROUP BY innings_number, batter
+         ),
+         bowler_totals AS (
+           SELECT innings_number, bowler AS player,
+                  SUM(
+                    total_runs -
+                    CASE
+                      WHEN extras->>'type' IN ('bye', 'leg-bye')
+                      THEN COALESCE((extras->>'runs')::INTEGER, 0)
+                      ELSE 0
+                    END
+                  )::INTEGER AS runs_conceded,
+                  SUM(wickets)::INTEGER AS wickets,
+                  COUNT(*) FILTER (WHERE is_legal)::INTEGER AS legal_balls
+             FROM balls
+            WHERE match_id = $1
+            GROUP BY innings_number, bowler
+         )
+         SELECT 'batter'::TEXT AS player_role, innings_number, player,
+                runs, NULL::INTEGER AS runs_conceded,
+                NULL::INTEGER AS wickets, NULL::INTEGER AS legal_balls
+           FROM batter_totals
+         UNION ALL
+         SELECT 'bowler'::TEXT AS player_role, innings_number, player,
+                NULL::INTEGER AS runs, runs_conceded, wickets, legal_balls
+           FROM bowler_totals
+          ORDER BY innings_number, player_role, player`,
+        [matchId],
+      ),
+      client.query(
         `SELECT seq, innings_number, over_number, ball_number, batter, bowler,
                 batter_runs, extras, total_runs, wickets
-           FROM (
-             SELECT seq, innings_number, over_number, ball_number, batter, bowler,
-                    batter_runs, extras, total_runs, wickets
-               FROM balls
-              WHERE match_id = $1
-              ORDER BY seq DESC
-              LIMIT 30
-           ) recent_deliveries
+           FROM balls
+          WHERE match_id = $1
           ORDER BY seq`,
         [matchId],
       ),
@@ -100,6 +129,54 @@ export async function getMatchFacts(matchId, db = pool) {
       facts.push({
         id: 'players',
         text: `Players recorded in deliveries: ${players.rows.map((row) => row.player).join(', ')}.`,
+      });
+    }
+
+    const batterRows = playerStats.rows.filter((row) => row.player_role === 'batter');
+    for (const [index, row] of batterRows.entries()) {
+      facts.push({
+        id: `batter-${row.innings_number}-${index}`,
+        text: `Innings ${row.innings_number}: ${row.player} scored ${row.runs} batter runs.`,
+      });
+    }
+
+    for (const inningsNumber of innings.rows.map((row) => Number(row.innings_number))) {
+      const topScorer = batterRows
+        .filter((row) => Number(row.innings_number) === inningsNumber)
+        .sort((left, right) =>
+          Number(right.runs) - Number(left.runs) ||
+          left.player.localeCompare(right.player))[0];
+      if (topScorer) {
+        facts.push({
+          id: `top-scorer-${inningsNumber}`,
+          text: `Top scorer in innings ${inningsNumber}: ${topScorer.player} scored ${topScorer.runs} batter runs.`,
+        });
+      }
+    }
+
+    const runsByBatter = new Map();
+    for (const row of batterRows) {
+      runsByBatter.set(
+        row.player,
+        (runsByBatter.get(row.player) ?? 0) + Number(row.runs),
+      );
+    }
+    const matchTopScorer = [...runsByBatter.entries()]
+      .sort(([nameA, runsA], [nameB, runsB]) => runsB - runsA || nameA.localeCompare(nameB))[0];
+    if (matchTopScorer) {
+      facts.push({
+        id: 'top-scorer-match',
+        text: `Top scorer across the match so far: ${matchTopScorer[0]} scored ${matchTopScorer[1]} batter runs.`,
+      });
+    }
+
+    const bowlerRows = playerStats.rows.filter((row) => row.player_role === 'bowler');
+    for (const [index, row] of bowlerRows.entries()) {
+      const wickets = Number(row.wickets);
+      const wicketText = wickets === 1 ? '1 wicket' : `${wickets} wickets`;
+      facts.push({
+        id: `bowler-${row.innings_number}-${index}`,
+        text: `Innings ${row.innings_number}: ${row.player} took ${wicketText} and conceded ${row.runs_conceded} runs in ${formatOvers(Number(row.legal_balls))} overs.`,
       });
     }
 
