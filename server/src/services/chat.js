@@ -1,7 +1,7 @@
 import { matchExists, persistChatMessage } from '../repositories/chat.js';
 import { chatRateLimiter } from '../middleware/chat-rate-limit.js';
 import { moderateChatText } from '../moderation/gemini.js';
-import { matchDeliveryHub } from '../websocket/hub.js';
+import { emitChatMessage } from '../events/delivery-bus.js';
 
 export class ChatError extends Error {
   constructor(status, message, options) {
@@ -17,7 +17,7 @@ export async function sendChatMessage(
     rateLimiter = chatRateLimiter,
     moderate = moderateChatText,
     persist = persistChatMessage,
-    hub = matchDeliveryHub,
+    publishChat = emitChatMessage,
   } = {},
 ) {
   if (!(await exists(matchId))) {
@@ -44,6 +44,6 @@ export async function sendChatMessage(
   if (!message) {
     throw new ChatError(404, 'Match not found');
   }
-  hub.publishChat(matchId, message);
+  publishChat(matchId, message);
   return message;
 }

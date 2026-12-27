@@ -35,8 +35,10 @@ export class MatchDeliveryHub {
       this.publish(matchId, seq, ball, score);
     this.onCommentary = ({ matchId, seq, commentary }) =>
       this.publishCommentary(matchId, seq, commentary);
+    this.onChat = ({ matchId, message }) => this.publishChat(matchId, message);
     this.events.on('committed', this.onCommitted);
     this.events.on('commentary', this.onCommentary);
+    this.events.on('chat', this.onChat);
   }
 
   subscribe(ws, matchId, since = '0') {
@@ -183,6 +185,7 @@ export class MatchDeliveryHub {
   close() {
     this.events.off('committed', this.onCommitted);
     this.events.off('commentary', this.onCommentary);
+    this.events.off('chat', this.onChat);
     for (const clients of this.clients.values()) {
       for (const subscription of clients) this.unsubscribe(subscription);
     }

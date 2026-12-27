@@ -13,6 +13,7 @@ if (!jwtSecret || jwtSecret.length < 32) {
 export const config = {
   port: process.env.PORT || 3002,
   databaseUrl,
+  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
   geminiApiKey: process.env.GEMINI_API_KEY,

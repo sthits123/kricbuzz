@@ -40,7 +40,7 @@ test('rate-limited chat requests return 429 before moderation or persistence', a
         rateLimiter: { allow: () => false },
         moderate: async () => { processed = true; return { allowed: true }; },
         persist: async () => { processed = true; },
-        hub: { publishChat: () => { processed = true; } },
+        publishChat: () => { processed = true; },
       },
     ),
     (error) => error instanceof ChatError && error.status === 429,
@@ -59,7 +59,7 @@ test('messages for missing matches are not moderated or persisted', async () => 
         rateLimiter: { allow: () => { processed = true; return true; } },
         moderate: async () => { processed = true; return { allowed: true }; },
         persist: async () => { processed = true; },
-        hub: { publishChat: () => { processed = true; } },
+        publishChat: () => { processed = true; },
       },
     ),
     (error) => error instanceof ChatError && error.status === 404,
@@ -127,7 +127,7 @@ test('rejected content is neither persisted nor broadcast', async () => {
         rateLimiter: { allow: () => true },
         moderate: async () => ({ allowed: false }),
         persist: async () => calls.push('persist'),
-        hub: { publishChat: () => calls.push('broadcast') },
+        publishChat: () => calls.push('broadcast'),
       },
     ),
     (error) => error instanceof ChatError && error.status === 422,
@@ -147,7 +147,7 @@ test('moderation API failure does not persist or broadcast a message', async () 
         rateLimiter: { allow: () => true },
         moderate: async () => { throw new Error('Gemini unavailable'); },
         persist: async () => calls.push('persist'),
-        hub: { publishChat: () => calls.push('broadcast') },
+        publishChat: () => calls.push('broadcast'),
       },
     ),
     (error) => error instanceof ChatError && error.status === 503,
@@ -175,12 +175,10 @@ test('accepted message is broadcast only after the database commit', async () =>
         calls.push('persisted');
         return savedMessage;
       },
-      hub: {
-        publishChat(matchId, message) {
-          assert.equal(matchId, '12');
-          assert.deepEqual(message, savedMessage);
-          calls.push('broadcast');
-        },
+      publishChat(matchId, message) {
+        assert.equal(matchId, '12');
+        assert.deepEqual(message, savedMessage);
+        calls.push('broadcast');
       },
     },
   );

@@ -6,10 +6,29 @@ Copy `.env.example` to `.env`, set `DATABASE_URL`, and set `JWT_SECRET` to a
 private random value of at least 32 characters. `PORT` defaults to `3002` and
 `JWT_EXPIRES_IN` defaults to `1h`. Set `GEMINI_API_KEY` to enable moderation,
 commentary, and Ask the Match; `GEMINI_MODEL` defaults to `gemini-2.5-flash`.
-Database access uses PostgreSQL through `pg`.
+Database access uses PostgreSQL through `pg`. Redis Pub/Sub uses
+`REDIS_URL` (defaults to `redis://localhost:6379`) only to distribute live
+match events between backend instances.
 
+Start local PostgreSQL and Redis with `docker compose up -d postgres redis`.
 Run the SQL migrations with `pnpm migrate-up`, then start the server with
 `pnpm dev`. `pnpm migrate-down` reverts the latest migration.
+
+### Running two backend instances
+
+Run each instance in a separate terminal from `server/`, using the same
+`DATABASE_URL` and `REDIS_URL` but a different HTTP port:
+
+```sh
+PORT=3002 pnpm dev
+PORT=3003 pnpm dev
+```
+
+Connect WebSocket clients to either instance. Start a simulation through either
+instance; the persisted delivery is broadcast locally and published to Redis
+for the other instance's local clients. Chat and commentary use the same event
+channel. PostgreSQL remains the source of truth: reconnect replay reads stored
+deliveries from `GET /api/matches/:id/balls?since=<seq>`.
 
 ## Authentication
 

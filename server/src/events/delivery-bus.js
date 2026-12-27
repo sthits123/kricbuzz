@@ -19,3 +19,10 @@ export function emitDeliveryCommentary(matchId, seq, commentary) {
     commentary,
   });
 }
+
+export function emitChatMessage(matchId, message) {
+  deliveryEvents.emit('chat', {
+    matchId: String(matchId),
+    message,
+  });
+}
