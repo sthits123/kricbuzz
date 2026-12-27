@@ -1,4 +1,6 @@
 import express from 'express';
+import { config } from './config/config.js';
+import { createCorsMiddleware } from './middleware/cors.js';
 import { logger } from './logger/logger.js';
 import authRouter from './routes/auth.js';
 import matchesRouter from './routes/matches.js';
@@ -6,6 +8,7 @@ import matchesRouter from './routes/matches.js';
 export function createApp() {
   const app = express();
 
+  app.use(createCorsMiddleware(config.corsOrigins));
   app.use(express.json());
 
   app.get('/api/health', (req, res) => {
