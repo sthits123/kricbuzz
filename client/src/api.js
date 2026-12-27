@@ -6,10 +6,19 @@ export class ApiError extends Error {
         this.name = 'ApiError';
     }
 }
-const TOKEN_KEY = 'krikbuzz-live-token';
+const TOKEN_KEY = 'kricbuzz-live-token';
+const LEGACY_TOKEN_KEY = 'krikbuzz-live-token';
 const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 export function getSavedToken() {
-    return window.localStorage.getItem(TOKEN_KEY);
+    const token = window.localStorage.getItem(TOKEN_KEY);
+    if (token)
+        return token;
+    const legacyToken = window.localStorage.getItem(LEGACY_TOKEN_KEY);
+    if (legacyToken) {
+        window.localStorage.setItem(TOKEN_KEY, legacyToken);
+        window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    }
+    return legacyToken;
 }
 export function saveToken(token) {
     if (token) {
@@ -17,6 +26,7 @@ export function saveToken(token) {
     }
     else {
         window.localStorage.removeItem(TOKEN_KEY);
+        window.localStorage.removeItem(LEGACY_TOKEN_KEY);
     }
 }
 async function request(path, init = {}) {

@@ -5,7 +5,7 @@ import { logger } from '../logger/logger.js';
 import { deliveryEvents } from './delivery-bus.js';
 import { matchDeliveryHub } from '../websocket/hub.js';
 
-const channel = 'krikbuzz:match-events';
+const channel = 'kricbuzz:match-events';
 const supportedTypes = new Set(['delivery', 'commentary', 'chat']);
 
 export class MatchEventBridge {

@@ -64,7 +64,7 @@ export function useMatchSocket(matchId, onDelivery) {
                 if (!Number.isSafeInteger(message.seq) || seenWickets.current.has(message.seq))
                     return;
                 seenWickets.current.add(message.seq);
-                window.dispatchEvent(new CustomEvent('krikbuzz:wicket', { detail: message }));
+                window.dispatchEvent(new CustomEvent('kricbuzz:wicket', { detail: message }));
             }
         };
         const connect = () => {

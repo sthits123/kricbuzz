@@ -5,8 +5,8 @@ export default function WicketNotification() {
 
   useEffect(() => {
     const handleWicket = (event) => setWicket(event.detail);
-    window.addEventListener('krikbuzz:wicket', handleWicket);
-    return () => window.removeEventListener('krikbuzz:wicket', handleWicket);
+    window.addEventListener('kricbuzz:wicket', handleWicket);
+    return () => window.removeEventListener('kricbuzz:wicket', handleWicket);
   }, []);
 
   if (!wicket) return null;

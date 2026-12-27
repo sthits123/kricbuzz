@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-process.env.DATABASE_URL ??= 'postgres://localhost/crickey_live_test';
+process.env.DATABASE_URL ??= 'postgres://localhost/kricbuzz_live_test';
 process.env.JWT_SECRET ??= 'test-only-secret-that-is-at-least-32-characters';
 
 const [{ authenticate }, { authorize }, { createAuthToken }] = await Promise.all([

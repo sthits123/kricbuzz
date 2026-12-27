@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, getSavedToken } from './api.js';
 
-const CONTEXT_EVENT = 'krikbuzz:ask-context';
+const CONTEXT_EVENT = 'kricbuzz:ask-context';
 
 function speechRecognitionConstructor() {
   return window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
