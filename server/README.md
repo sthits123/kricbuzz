@@ -1,6 +1,8 @@
-# Krikbuzz Live backend
+**Crickey Live backend**
 
-## Configuration
+
+
+Configuration
 
 Copy `.env.example` to `.env`, set `DATABASE_URL`, and set `JWT_SECRET` to a
 private random value of at least 32 characters. `PORT` defaults to `3002` and
@@ -72,14 +74,12 @@ are committed together. The simulator creates two innings and marks the match
 Commentary is generated after persistence and delivery broadcast; if Gemini is
 unavailable, the match continues and that ball's commentary remains unavailable.
 The ball feed includes commentary when it has been generated, and WebSocket
-clients may receive a later `{ "type": "commentary", "seq": 1,
-"commentary": "..." }` event.
+clients may receive a later `{ "type": "commentary", "seq": 1, "commentary": "..." }` event.
 
 - `GET /api/matches` lists matches and their current innings scoreboard.
 - `GET /api/matches/:id/balls?since=<seq>` returns `{ "balls": [] }` in
   ascending sequence order, after the optional sequence (defaults to `0`).
-- `POST /api/matches/:id/predictions` accepts a fan's `{ "innings", "over",
-  "bucket" }` prediction (`0-5`, `6-10`, or `11+`) before that over begins.
+- `POST /api/matches/:id/predictions` accepts a fan's `{ "innings", "over", "bucket" }` prediction (`0-5`, `6-10`, or `11+`) before that over begins.
   Correct predictions score 10 points, adjacent buckets score 3, and other
   predictions score 0.
 - `GET /api/matches/:id/leaderboard` returns users ranked by prediction points
@@ -106,8 +106,7 @@ curl -i -X POST http://localhost:3002/api/matches/1/chat \
 Messages are trimmed and limited to 500 characters. Fans are limited to five
 submissions per 10 seconds. Gemini moderation fails closed: flagged content
 returns HTTP 422 and moderation outages return HTTP 503. Accepted messages are
-stored before being broadcast as `{ "type": "chat", "message": { "id", "user",
-"text", "createdAt" } }` to WebSocket clients subscribed to that match.
+stored before being broadcast as `{ "type": "chat", "message": { "id", "user", "text", "createdAt" } }` to WebSocket clients subscribed to that match.
 
 ## Ask the Match
 
@@ -125,12 +124,12 @@ Ask the Match uses Gemini to select relevant database facts; the response is
 composed from those facts so generated answers cannot add unsupported match
 statistics. If the stored data cannot answer, it returns an unavailable
 message.
+
 - `ws://localhost:3002/ws?matchId=<id>&since=<seq>` replays stored deliveries
   after `since` and then streams new committed deliveries as
   `{ "type": "ball", "seq": 1, "ball": { ... } }` messages. The sequence is
   per match; reconnect using the greatest `seq` received. A committed wicket
-  also sends `{ "type": "wicket", "seq": 1, "batter", "bowler", "innings",
-  "over", "ball", "score": { "runs", "wickets", "overs" } }` after its ball
+  also sends `{ "type": "wicket", "seq": 1, "batter", "bowler", "innings", "over", "ball", "score": { "runs", "wickets", "overs" } }` after its ball
   event.
 
 Browser verification: open two tabs and run this in each console, replacing

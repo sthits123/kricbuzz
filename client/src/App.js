@@ -31,6 +31,14 @@ function App() {
     const [simulationLoading, setSimulationLoading] = useState(false);
     const [authPanelOpen, setAuthPanelOpen] = useState(false);
     const selectedMatch = matches.find((match) => match.id === selectedMatchId) ?? null;
+    useEffect(() => {
+        window.dispatchEvent(new CustomEvent('krikbuzz:ask-context', {
+            detail: {
+                matchId: selectedMatchId,
+                authenticated: Boolean(user),
+            },
+        }));
+    }, [selectedMatchId, user]);
     const refreshMatches = useCallback(async () => {
         try {
             const result = await api.matches();
