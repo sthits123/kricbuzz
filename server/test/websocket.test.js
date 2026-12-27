@@ -154,3 +154,60 @@ test('generated commentary is sent to clients subscribed to its match', async ()
   }]);
   hub.close();
 });
+
+test('a committed wicket broadcasts one dedicated event with the committed score', async () => {
+  const events = new EventEmitter();
+  const hub = new MatchDeliveryHub(events);
+  const socket = fakeSocket();
+  await attachMatchClient(socket, '12', '0', {
+    hub,
+    readBalls: async () => [],
+  });
+  const wicketBall = { ...ball(4, 2), wickets: 1 };
+  const score = { runs: 38, wickets: 2, overs: '3.2' };
+  const committed = {
+    matchId: '12',
+    seq: '20',
+    ball: wicketBall,
+    score,
+  };
+
+  events.emit('committed', committed);
+  events.emit('committed', committed);
+
+  assert.deepEqual(socket.messages, [
+    { type: 'ball', seq: 20, ball: wicketBall, score },
+    {
+      type: 'wicket',
+      seq: 20,
+      batter: wicketBall.batter,
+      bowler: wicketBall.bowler,
+      innings: wicketBall.innings,
+      over: wicketBall.over,
+      ball: wicketBall.ball,
+      score,
+    },
+  ]);
+  hub.close();
+});
+
+test('wicket events produced while history is replaying remain ordered after the ball', async () => {
+  const events = new EventEmitter();
+  const hub = new MatchDeliveryHub(events);
+  const socket = fakeSocket();
+  let finishReplay;
+  const replay = attachMatchClient(socket, '12', '0', {
+    hub,
+    readBalls: () => new Promise((resolve) => { finishReplay = resolve; }),
+  });
+  const wicketBall = { ...ball(2, 4), wickets: 1 };
+  const score = { runs: 17, wickets: 1, overs: '1.4' };
+
+  events.emit('committed', { matchId: '12', seq: '10', ball: wicketBall, score });
+  finishReplay([]);
+  await replay;
+
+  assert.deepEqual(socket.messages.map((message) => message.type), ['ball', 'wicket']);
+  assert.deepEqual(socket.messages[1].score, score);
+  hub.close();
+});

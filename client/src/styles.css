@@ -48,6 +48,15 @@ h1, h2, h3, p { margin-top: 0; }
 .match-picker { display: grid; gap: 6px; min-width: 220px; color: var(--muted); font-size: 11px; }
 .match-picker select { border: 1px solid #dfe5dd; border-radius: 8px; background: white; color: var(--ink); padding: 10px 34px 10px 12px; }
 .score-card { background: var(--green-dark); color: white; border-radius: 14px; padding: 24px 28px 20px; margin-bottom: 20px; position: relative; overflow: hidden; }
+.wicket-notification { position: fixed; z-index: 20; top: 84px; left: 50%; display: flex; align-items: center; gap: 14px; width: min(520px, calc(100% - 28px)); padding: 16px 18px; transform: translateX(-50%); border: 1px solid #e8c86d; border-radius: 12px; background: #fff9e9; color: #382d16; box-shadow: 0 12px 40px rgba(30, 36, 20, .2); }
+.wicket-icon { flex: 0 0 38px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: #b9453c; color: white; font: 800 17px Manrope, sans-serif; }
+.wicket-details { flex: 1; min-width: 0; }
+.wicket-kicker { margin: 0 0 4px; color: #a44c34; font: 600 9px 'DM Mono', monospace; letter-spacing: 1px; }
+.wicket-details h2 { margin: 0; font: 800 17px Manrope, sans-serif; }
+.wicket-details p:not(.wicket-kicker) { margin: 4px 0; color: #776b53; font-size: 11px; }
+.wicket-details strong { color: #5d4513; font: 700 12px 'DM Mono', monospace; }
+.wicket-details strong span { color: #8d7c58; font-weight: 400; }
+.wicket-dismiss { align-self: flex-start; padding: 0 3px; border: 0; background: transparent; color: #8d7c58; font-size: 21px; line-height: 1; }
 .score-card::after { content: ''; width: 310px; height: 310px; border: 1px solid rgba(255,255,255,.075); border-radius: 50%; position: absolute; right: -85px; top: -190px; box-shadow: 0 0 0 28px rgba(255,255,255,.025), 0 0 0 58px rgba(255,255,255,.02); pointer-events: none; }
 .score-card-top { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 1; }
 .match-tag { font: 500 9px 'DM Mono', monospace; letter-spacing: 1.6px; color: #a4cbb7; }

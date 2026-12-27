@@ -65,6 +65,12 @@ clients may receive a later `{ "type": "commentary", "seq": 1,
   predictions score 0.
 - `GET /api/matches/:id/leaderboard` returns users ranked by prediction points
   for that match.
+- `GET /api/matches/:id/summary?innings=1` returns the stored summary for a
+  completed innings, including PostgreSQL-derived statistics and three
+  database-grounded highlights. Summary generation runs asynchronously after
+  the innings finishes. An incomplete innings returns HTTP 409; a missing
+  summary (for example, while generation is running or after a Gemini failure)
+  returns HTTP 503.
 
 ## Match chat
 
@@ -103,7 +109,10 @@ message.
 - `ws://localhost:3002/ws?matchId=<id>&since=<seq>` replays stored deliveries
   after `since` and then streams new committed deliveries as
   `{ "type": "ball", "seq": 1, "ball": { ... } }` messages. The sequence is
-  per match; reconnect using the greatest `seq` received.
+  per match; reconnect using the greatest `seq` received. A committed wicket
+  also sends `{ "type": "wicket", "seq": 1, "batter", "bowler", "innings",
+  "over", "ball", "score": { "runs", "wickets", "overs" } }` after its ball
+  event.
 
 Browser verification: open two tabs and run this in each console, replacing
 the match id as needed. Start a simulation in another request; both tabs should

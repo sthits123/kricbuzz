@@ -6,6 +6,7 @@ import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import { PredictionSchema } from '../dtos/prediction.js';
 import { getMatchBalls, listMatches } from '../repositories/matches.js';
+import { getInningsSummaryRecord } from '../repositories/innings-summary.js';
 import { askMatch, AskMatchError } from '../services/ask-match.js';
 import { ChatError, sendChatMessage } from '../services/chat.js';
 import {
@@ -53,6 +54,43 @@ router.get('/:id/balls', async (req, res) => {
   } catch (error) {
     logger.error({ err: error, matchId: req.params.id }, 'Unable to load match deliveries');
     return res.status(500).json({ message: 'Unable to load match deliveries' });
+  }
+});
+
+router.get('/:id/summary', async (req, res) => {
+  if (!validMatchId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid match id' });
+  }
+
+  const inningsValue = req.query.innings ?? '1';
+  if (
+    typeof inningsValue !== 'string' ||
+    !/^[12]$/.test(inningsValue)
+  ) {
+    return res.status(400).json({ message: 'Invalid innings number' });
+  }
+
+  try {
+    const result = await getInningsSummaryRecord(req.params.id, Number(inningsValue));
+    if (!result.matchExists) {
+      return res.status(404).json({ message: 'Match not found' });
+    }
+    if (!result.inningsExists) {
+      return res.status(404).json({ message: 'Innings not found' });
+    }
+    if (!result.completed) {
+      return res.status(409).json({ message: 'Innings is not complete' });
+    }
+    if (!result.summary) {
+      return res.status(503).json({ message: 'Innings summary is not available' });
+    }
+    return res.json({ summary: result.summary });
+  } catch (error) {
+    logger.error(
+      { err: error, matchId: req.params.id, innings: Number(inningsValue) },
+      'Unable to load innings summary',
+    );
+    return res.status(500).json({ message: 'Unable to load innings summary' });
   }
 });
 

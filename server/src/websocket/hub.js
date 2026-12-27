@@ -6,17 +6,33 @@ function compareSequence(left, right) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function messageFor(seq, ball) {
+function messageFor(seq, ball, score) {
   const ballData = { ...ball };
   delete ballData.seq;
-  return { type: 'ball', seq: Number(seq), ball: ballData };
+  const message = { type: 'ball', seq: Number(seq), ball: ballData };
+  if (score) message.score = score;
+  return message;
+}
+
+function wicketMessage(seq, ball, score) {
+  return {
+    type: 'wicket',
+    seq: Number(seq),
+    batter: ball.batter,
+    bowler: ball.bowler,
+    innings: ball.innings,
+    over: ball.over,
+    ball: ball.ball,
+    score,
+  };
 }
 
 export class MatchDeliveryHub {
   constructor(events = deliveryEvents) {
     this.clients = new Map();
     this.events = events;
-    this.onCommitted = ({ matchId, seq, ball }) => this.publish(matchId, seq, ball);
+    this.onCommitted = ({ matchId, seq, ball, score }) =>
+      this.publish(matchId, seq, ball, score);
     this.onCommentary = ({ matchId, seq, commentary }) =>
       this.publishCommentary(matchId, seq, commentary);
     this.events.on('committed', this.onCommitted);
@@ -49,8 +65,8 @@ export class MatchDeliveryHub {
     if (clients?.size === 0) this.clients.delete(subscription.matchId);
   }
 
-  publish(matchId, seq, ball) {
-    const message = messageFor(seq, ball);
+  publish(matchId, seq, ball, score) {
+    const message = messageFor(seq, ball, score);
     const clients = this.clients.get(String(matchId));
     if (!clients) return;
 
@@ -58,8 +74,8 @@ export class MatchDeliveryHub {
       if (subscription.closed) continue;
       if (subscription.replaying) {
         subscription.buffer.set(String(seq), message);
-      } else {
-        this.send(subscription, message);
+      } else if (this.send(subscription, message) && Number(ball.wickets) > 0) {
+        this.sendLive(subscription, wicketMessage(seq, ball, score));
       }
     }
   }
@@ -107,7 +123,19 @@ export class MatchDeliveryHub {
     }
 
     const ordered = [...messages.values()].sort(compareSequence);
-    for (const message of ordered) this.send(subscription, message);
+    for (const message of ordered) {
+      if (
+        this.send(subscription, message) &&
+        message.type === 'ball' &&
+        Number(message.ball.wickets) > 0 &&
+        message.score
+      ) {
+        this.sendLive(
+          subscription,
+          wicketMessage(message.seq, message.ball, message.score),
+        );
+      }
+    }
     subscription.buffer.clear();
     subscription.replaying = false;
     const replayedCommentary = new Set(
@@ -123,17 +151,19 @@ export class MatchDeliveryHub {
   }
 
   send(subscription, message) {
-    if (subscription.closed) return;
-    if (BigInt(message.seq) <= subscription.lastSeq) return;
+    if (subscription.closed) return false;
+    if (BigInt(message.seq) <= subscription.lastSeq) return false;
     if (subscription.ws.readyState !== 1) {
       this.unsubscribe(subscription);
-      return;
+      return false;
     }
     try {
       subscription.ws.send(JSON.stringify(message));
       subscription.lastSeq = BigInt(message.seq);
+      return true;
     } catch {
       this.unsubscribe(subscription);
+      return false;
     }
   }
 

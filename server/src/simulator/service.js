@@ -3,6 +3,7 @@ import { logger } from '../logger/logger.js';
 import { persistDelivery, toMatchBall } from '../repositories/matches.js';
 import { emitCommittedDelivery } from '../events/delivery-bus.js';
 import { scheduleDeliveryCommentary } from '../services/commentary.js';
+import { scheduleInningsSummary } from '../services/innings-summary.js';
 import { simulateInnings } from './engine.js';
 
 const activeMatches = new Set();
@@ -38,12 +39,24 @@ async function runMatch(match) {
         teams: { batting, bowling },
         onDelivery: async (delivery, state) => {
           const persisted = await persistDelivery(client, match.id, inningsId, delivery, state);
-          emitCommittedDelivery(match.id, persisted.seq, toMatchBall(delivery));
+          emitCommittedDelivery(
+            match.id,
+            persisted.seq,
+            toMatchBall(delivery),
+            {
+              runs: state.totalRuns,
+              wickets: state.wickets,
+              overs: `${Math.floor(state.legalBalls / 6)}.${state.legalBalls % 6}`,
+            },
+          );
           scheduleDeliveryCommentary({
             matchId: match.id,
             seq: persisted.seq,
             delivery,
           });
+          if (state.completed) {
+            scheduleInningsSummary(match.id, inningsNumber);
+          }
           await delay(deliveryDelayMs);
         },
       });

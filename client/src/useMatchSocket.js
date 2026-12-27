@@ -6,6 +6,7 @@ export function useMatchSocket(matchId, onDelivery) {
     const [connection, setConnection] = useState('offline');
     const [feedError, setFeedError] = useState(null);
     const latestSequence = useRef(0);
+    const seenWickets = useRef(new Set());
     const onDeliveryRef = useRef(onDelivery);
     const addChatMessage = useCallback((message) => {
         setChatMessages((current) => current.some((item) => item.id === message.id)
@@ -19,6 +20,7 @@ export function useMatchSocket(matchId, onDelivery) {
         setBalls([]);
         setChatMessages([]);
         latestSequence.current = 0;
+        seenWickets.current.clear();
         setFeedError(null);
         if (!matchId) {
             setConnection('offline');
@@ -57,6 +59,12 @@ export function useMatchSocket(matchId, onDelivery) {
             }
             else if (message.type === 'chat') {
                 addChatMessage(message.message);
+            }
+            else if (message.type === 'wicket') {
+                if (!Number.isSafeInteger(message.seq) || seenWickets.current.has(message.seq))
+                    return;
+                seenWickets.current.add(message.seq);
+                window.dispatchEvent(new CustomEvent('krikbuzz:wicket', { detail: message }));
             }
         };
         const connect = () => {

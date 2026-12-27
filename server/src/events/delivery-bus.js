@@ -3,8 +3,13 @@ import { EventEmitter } from 'node:events';
 export const deliveryEvents = new EventEmitter();
 deliveryEvents.setMaxListeners(0);
 
-export function emitCommittedDelivery(matchId, seq, ball) {
-  deliveryEvents.emit('committed', { matchId: String(matchId), seq: String(seq), ball });
+export function emitCommittedDelivery(matchId, seq, ball, score) {
+  deliveryEvents.emit('committed', {
+    matchId: String(matchId),
+    seq: String(seq),
+    ball,
+    score,
+  });
 }
 
 export function emitDeliveryCommentary(matchId, seq, commentary) {
